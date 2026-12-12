@@ -47,7 +47,7 @@ What stays is the call or method name, the operator, and the shape of the tree. 
 ./dryer
 ```
 
-The first run creates `.venv` and installs the tool. On Windows, run `dryer.cmd`, which does the same with `.venv\Scripts\python.exe`. From a project root it walks the tree, skips `test`, `spec`, `vendor`, `node_modules`, `target`, and C# test projects, and writes two results:
+The first run creates `.venv` and installs the tool. On Windows, run `dryer.cmd`. It creates `.venv` with Python 3.11+ (`py -3`, falling back to `python`), runs in UTF-8 mode, and sends setup output to stderr so stdout stays clean. If `.venv` is broken or out of date (for example after a Python upgrade, an interrupted install, or an incompatible parser package), the next run rebuilds `.venv` automatically while leaving unrelated directories and symlinks/junctions untouched. From a project root it walks the tree, skips `test`, `spec`, `vendor`, `node_modules`, `target`, and C# test projects, and writes two results:
 
 - a report on stdout, closest match first
 - `.metrics/dry.edn`, replaced on every successful analysis
