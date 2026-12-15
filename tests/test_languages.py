@@ -100,6 +100,34 @@ export const beta = (items: number[]): number[] => {
 };
 """
 
+JS_LEFT = """\
+export function alpha(xs) {
+  const ys = filter(xs, odd);
+  return map(ys, inc);
+}
+"""
+
+JS_RIGHT = """\
+export function beta(items) {
+  const kept = filter(items, even);
+  return map(kept, dec);
+}
+"""
+
+JSX_LEFT = """\
+export const Card = ({ title, items }) => {
+  const ys = filter(items, odd);
+  return <section><h2>{title}</h2><p>{map(ys, inc)}</p></section>;
+};
+"""
+
+JSX_RIGHT = """\
+export const Panel = ({ heading, rows }) => {
+  const kept = filter(rows, even);
+  return <section><h2>{heading}</h2><p>{map(kept, dec)}</p></section>;
+};
+"""
+
 RUST_LEFT = """\
 pub fn alpha(xs: Vec<i32>) -> Vec<i32> {
     let ys = filter(xs, odd);
@@ -149,6 +177,10 @@ def test_each_language_matches_renamed_locals(tmp_path):
         "right.ts": TS_RIGHT,
         "left.tsx": TSX_LEFT,
         "right.tsx": TSX_RIGHT,
+        "left.js": JS_LEFT,
+        "right.js": JS_RIGHT,
+        "left.jsx": JSX_LEFT,
+        "right.jsx": JSX_RIGHT,
         "left.rs": RUST_LEFT,
         "right.rs": RUST_RIGHT,
         "left.cs": CS_LEFT,
@@ -160,10 +192,14 @@ def test_each_language_matches_renamed_locals(tmp_path):
     by_language = {}
     for item in found:
         by_language.setdefault(item.language, []).append(item)
-    assert set(by_language) == {"java", "go", "python", "typescript", "rust", "csharp"}
+    assert set(by_language) == {"java", "go", "python", "typescript", "javascript", "rust", "csharp"}
     assert [(item.left.file, item.right.file) for item in by_language["typescript"]] == [
         ("left.ts", "right.ts"),
         ("left.tsx", "right.tsx"),
+    ]
+    assert [(item.left.file, item.right.file) for item in by_language["javascript"]] == [
+        ("left.js", "right.js"),
+        ("left.jsx", "right.jsx"),
     ]
     for language, group in by_language.items():
         assert all(item.score == 1.0 for item in group), language
@@ -325,7 +361,14 @@ class Right {
 
 
 def _suffix(language: str) -> str:
-    return {"python": "py", "go": "go", "rust": "rs", "java": "java", "typescript": "ts"}[language]
+    return {
+        "python": "py",
+        "go": "go",
+        "rust": "rs",
+        "java": "java",
+        "typescript": "ts",
+        "javascript": "js",
+    }[language]
 
 
 def test_callee_names_stay_and_member_names_do_not(tmp_path):
@@ -396,6 +439,16 @@ export function beta(items: number[]): number {
   return foo<number>(items.baz);
 }
 """,
+        "left.js": """\
+export function alpha(xs) {
+  return foo(xs.bar);
+}
+""",
+        "right.js": """\
+export function beta(items) {
+  return foo(items.baz);
+}
+""",
     }
     for name, source in samples.items():
         write_source(tmp_path, name, source)
@@ -403,7 +456,7 @@ export function beta(items: number[]): number {
     by_language = {}
     for item in found:
         by_language.setdefault(item.language, []).append(item)
-    assert set(by_language) == {"python", "go", "rust", "java", "typescript"}
+    assert set(by_language) == {"python", "go", "rust", "java", "typescript", "javascript"}
     for language, group in by_language.items():
         assert [(item.left.file, item.right.file, item.score) for item in group] == [
             (f"left.{_suffix(language)}", f"right.{_suffix(language)}", 1.0)
@@ -463,6 +516,7 @@ _BODIES = {
     "rust": ("a.rs", "fn f(x: T, y: T) {{\n    {}\n}}\n"),
     "python": ("a.py", "def f(x, y):\n    {}\n"),
     "typescript": ("a.ts", "function f(x, y) {{\n  {};\n}}\n"),
+    "javascript": ("a.js", "function f(x, y) {{\n  {};\n}}\n"),
     "go": ("a.go", "package demo\n\nfunc f(x int, y int, c chan int) {{\n\t{}\n}}\n"),
     "csharp": ("a.cs", "class C {{\n  object f(object x, object y) {{\n    {}\n  }}\n}}\n"),
 }
@@ -494,11 +548,25 @@ def _pair_score(language: str, left: str, right: str) -> float:
         ("python", "x **= y", "x //= y"),
         ("python", "x @= y", "x //= y"),
         ("typescript", "return `${approve(x)}`", "return `${reject(x)}`"),
+        ("typescript", "return tag`a ${x}`", "return other`a ${x}`"),
         ("typescript", "return x in y", "return x instanceof y"),
         ("typescript", "return typeof x", "return void x"),
         ("typescript", "return delete x.a", "return typeof x.a"),
         ("typescript", "x &&= y", "x ??= y"),
         ("typescript", "x ||= y", "x **= y"),
+        ("javascript", "return x.filter(y)", "return x.select(y)"),
+        ("javascript", "return x?.approve(y)", "return x?.reject(y)"),
+        ("javascript", "return foo?.(x)", "return bar?.(x)"),
+        ("javascript", "return tag`a ${x}`", "return other`a ${x}`"),
+        ("javascript", "return new Map(x)", "return new Set(x)"),
+        ("javascript", "return new ns.Foo(x)", "return new ns.Bar(x)"),
+        ("javascript", "return `${approve(x)}`", "return `${reject(x)}`"),
+        ("javascript", "return <Card>{approve(x)}</Card>", "return <Card>{reject(x)}</Card>"),
+        ("javascript", "return x in y", "return x instanceof y"),
+        ("javascript", "return typeof x", "return void x"),
+        ("javascript", "return delete x.a", "return typeof x.a"),
+        ("javascript", "x &&= y", "x ??= y"),
+        ("javascript", "x ||= y", "x **= y"),
         ("csharp", "return x.Filter(y);", "return x.Select(y);"),
         ("csharp", "return Console.WriteLine(x);", "return Console.Write(x);"),
         ("csharp", "return this.Approve(x);", "return this.Reject(x);"),
@@ -532,6 +600,17 @@ def test_a_different_operator_or_embedded_call_lowers_the_score(language, left, 
         ("typescript", "return `left ${approve(x)}`", "return `right ${approve(y)}`"),
         ("typescript", "return `left ${approve(x)}`", "return `${approve(y)}`"),
         ("typescript", "return `a\\n${approve(x)}`", "return `a${approve(y)}`"),
+        ("javascript", "return typeof x", "return typeof y"),
+        ("javascript", "return x?.filter(y)", "return y?.filter(x)"),
+        ("javascript", "return x?.total", "return y?.count"),
+        ("javascript", "return 10n", "return 42"),
+        ("javascript", "return /abc/g", "return /xyz/i"),
+        ("javascript", "return null", "return undefined"),
+        ("javascript", "return `left ${approve(x)}`", "return `right ${approve(y)}`"),
+        ("javascript", "return `left ${approve(x)}`", "return `${approve(y)}`"),
+        ("javascript", "return `a\\n${approve(x)}`", "return `a${approve(y)}`"),
+        ("javascript", 'return <Card label="hi">{approve(x)}</Card>', 'return <Card label="bye">{approve(y)}</Card>'),
+        ("javascript", "return <Card>hello {approve(x)}</Card>", "return <Card>world {approve(y)}</Card>"),
         ("python", 'return f"left {approve(x)}"', 'return f"{approve(y)}"'),
         ("python", 'return f"a\\n{approve(x)}"', 'return f"a{approve(y)}"'),
         ("go", "return x &^ y", "return y &^ x"),
@@ -554,6 +633,8 @@ def test_renamed_locals_and_literal_text_still_match(language, left, right):
     [
         ("rust", "foo /* c */ (x)", "foo(x)"),
         ("typescript", "return foo /* c */ (x)", "return foo(x)"),
+        ("javascript", "return foo /* c */ (x)", "return foo(x)"),
+        ("javascript", "return x.foo /* c */ (y)", "return x.foo(y)"),
         ("go", "_ = foo /* c */ (x)", "_ = foo(x)"),
         ("csharp", "return Foo /* c */ (x);", "return Foo(x);"),
         ("csharp", "return x.Foo /* c */ (y);", "return x.Foo(y);"),
@@ -825,6 +906,148 @@ export class Box {
     assert "#hidden" not in printed
 
 
+def test_javascript_extensions_pair_and_stay_separate_from_typescript(tmp_path):
+    write_source(tmp_path, "left.js", JS_LEFT)
+    write_source(tmp_path, "right.mjs", JS_RIGHT)
+    write_source(
+        tmp_path,
+        "left.cjs",
+        """\
+exports.alpha = (xs) => {
+  const ys = filter(xs, odd);
+  return map(ys, inc);
+};
+""",
+    )
+    write_source(
+        tmp_path,
+        "right.cjs",
+        """\
+module.exports = (items) => {
+  const kept = filter(items, even);
+  return map(kept, dec);
+};
+""",
+    )
+    write_source(tmp_path, "card.jsx", JSX_LEFT)
+    write_source(tmp_path, "panel.jsx", JSX_RIGHT)
+    write_source(tmp_path, "same.ts", JS_LEFT)
+    found = pairs(tmp_path)
+    assert [(item.language, item.left.file, item.right.file, item.score) for item in found] == [
+        ("javascript", "card.jsx", "panel.jsx", 1.0),
+        ("javascript", "left.cjs", "right.cjs", 1.0),
+        ("javascript", "left.js", "right.mjs", 1.0),
+    ]
+
+
+def test_an_unrelated_javascript_function_pairs_with_neither_copy(tmp_path):
+    write_source(tmp_path, "left.js", JS_LEFT)
+    write_source(tmp_path, "right.js", JS_RIGHT)
+    write_source(
+        tmp_path,
+        "other.js",
+        """\
+export function gamma(path) {
+  if (exists(path)) {
+    remove(path);
+  }
+  console.log(path);
+}
+""",
+    )
+    files = sorted(tmp_path.glob("*.js"))
+    entries, warnings = scan_files(files, tmp_path, min_lines=1, min_nodes=1)
+    assert warnings == []
+    found = find_duplicates(entries, threshold=0.82)
+    assert [(item.left.file, item.right.file, item.score) for item in found] == [
+        ("left.js", "right.js", 1.0)
+    ]
+
+
+def test_javascript_keeps_top_level_forms_and_skips_nested_and_callbacks():
+    assert spans(
+        "javascript",
+        """\
+export class Box {
+  run(xs) {
+    return xs;
+  }
+  handler = (xs) => {
+    return xs;
+  };
+}
+export function outer(xs) {
+  function inner(ys) {
+    return ys;
+  }
+  class Hidden {
+    nested(zs) {
+      return zs;
+    }
+  }
+  const cb = (zs) => zs;
+  return inner(xs);
+}
+function* gen(xs) {
+  yield* xs;
+}
+const genExpr = function* (xs) {
+  yield* xs;
+};
+const api = {
+  shorthand(xs) {
+    return xs;
+  },
+};
+exports.cjsArrow = (xs) => {
+  return xs;
+};
+module.exports = function (xs) {
+  return xs;
+};
+export default (xs) => {
+  return xs;
+};
+xs.map((item) => item + 1);
+(() => {
+  return 1;
+})();
+""",
+        "a.js",
+    ) == [
+        (2, 4),
+        (5, 7),
+        (9, 20),
+        (21, 23),
+        (24, 26),
+        (28, 30),
+        (32, 34),
+        (35, 37),
+        (38, 40),
+    ]
+
+
+def test_javascript_private_field_name_is_not_part_of_the_structure():
+    entries = forms(
+        "javascript",
+        """\
+export class Box {
+  value() {
+    return this.#total;
+  }
+  run(xs) {
+    return this.#hidden(xs);
+  }
+}
+""",
+        "a.js",
+    )
+    assert [(entry.start_line, entry.end_line) for entry in entries] == [(2, 4), (5, 7)]
+    printed = " ".join(item for entry in entries for item in entry.fingerprints)
+    assert "#total" not in printed
+    assert "#hidden" not in printed
+
+
 def test_end_line_uses_the_last_occupied_row():
     source = "def alpha(xs):\n    return xs\n"
     _data, tree = parse(source, "python")
@@ -876,6 +1099,8 @@ fn outer() { impl S { fn inner(&self) -> i32 {
         ("rust", "a.rs", "fn a() -> i32 { return 1 + 2; } fn b() -> i32 { return 3 + 4; }\n"),
         ("typescript", "a.ts", "function a() { return 1 + 2; } function b() { return 3 + 4; }\n"),
         ("typescript", "a.ts", "class A { a = () => { return 1 + 2; }; b = () => { return 3 + 4; } }\n"),
+        ("javascript", "a.js", "function a() { return 1 + 2; } function b() { return 3 + 4; }\n"),
+        ("javascript", "a.js", "class A { a = () => { return 1 + 2; }; b = () => { return 3 + 4; } }\n"),
         ("go", "a.go", "package p\nfunc a() int { return 1 + 2 }; func b() int { return 3 + 4 }\n"),
         ("rust", "a.rs", _NESTED_RUST),
     ],

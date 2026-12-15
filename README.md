@@ -1,6 +1,6 @@
 # dryer
 
-dryer finds candidate duplicate code in Clojure, Java, Go, TypeScript, Rust, Python, and C#. One run detects the language of each source file, normalizes that language's forms, and reports pairs whose structure is close enough to review.
+dryer finds candidate duplicate code in Clojure, Java, Go, TypeScript, JavaScript, Rust, Python, and C#. One run detects the language of each source file, normalizes that language's forms, and reports pairs whose structure is close enough to review.
 
 Clojure follows [dry4clj](https://github.com/unclebob/dry4clj). The other languages use the same idea on the functions and methods [crapper](https://github.com/unclebob/crapper) and [mutator](https://github.com/unclebob/mutator) already treat as one unit. A form is only compared with forms written in the same language.
 
@@ -99,6 +99,7 @@ DUPLICATE score=0.89
 | Java | methods with a body | constructors, abstract methods, methods inside anonymous or local classes |
 | Go | functions and methods with a body | function literals stay inside the enclosing function |
 | TypeScript | functions, methods, and top-level arrow functions | callbacks nested inside another function |
+| JavaScript | functions, generator functions, methods, class-field functions, and top-level arrow functions, function assignments, and default exports | callbacks passed to a call (top-level or nested), function values in object literals (`key: function`), and functions inside another function |
 | Rust | functions and methods with a body | test code, and closures |
 | Python | functions and methods | functions nested inside another function |
 | C# | methods, constructors, destructors, operators, and accessors with a body; properties and indexers with their own `=>` body | bodiless members, test projects, and local functions and lambdas, which stay inside their member |

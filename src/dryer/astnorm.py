@@ -158,11 +158,13 @@ _SCOPED = {
     "generic_name",
 }
 
-# What follows the callee: the argument list, and C#'s object initializer, as in
-# `new Foo(x) { A = 1 }` and `new Foo { A = 1 }`.
-_CALL_TAILS = {"argument_list", "arguments", "token_tree", "initializer_expression"}
+# What follows the callee: the argument list, a tagged template string, and
+# C#'s object initializer, as in `new Foo(x) { A = 1 }` and `new Foo { A = 1 }`.
+_CALL_TAILS = {"argument_list", "arguments", "template_string", "token_tree", "initializer_expression"}
 _INTERPOLATIONS = {"interpolation", "template_substitution"}
-_TYPE_ARGS = {"type_arguments", "type_parameters"}
+# Named nodes that sit between the callee and its arguments: type arguments
+# (`foo<T>(x)`) and JavaScript's `optional_chain` (`foo?.(x)`).
+_BETWEEN_CALLEE_AND_ARGS = {"type_arguments", "type_parameters", "optional_chain"}
 
 _DATA: bytes = b""
 
@@ -201,10 +203,10 @@ def _named_before_args(node):
     return named, []
 
 
-def _without_type_args(nodes):
-    type_args = [child for child in nodes if child.type in _TYPE_ARGS]
-    rest = [child for child in nodes if child.type not in _TYPE_ARGS]
-    return rest, type_args
+def _without_call_modifiers(nodes):
+    modifiers = [child for child in nodes if child.type in _BETWEEN_CALLEE_AND_ARGS]
+    rest = [child for child in nodes if child.type not in _BETWEEN_CALLEE_AND_ARGS]
+    return rest, modifiers
 
 
 def _callee_leaf(node):
@@ -269,13 +271,13 @@ def _child_jobs(node):
 
 def _call_jobs(node):
     incoming, args = _named_before_args(node)
-    rest, type_args = _without_type_args(incoming)
+    rest, modifiers = _without_call_modifiers(incoming)
     jobs = []
     if rest:
         *receivers, callee = rest
         jobs.extend((child, "norm", False) for child in receivers)
         jobs.append((callee, "callee", False))
-    jobs.extend((child, "norm", False) for child in type_args)
+    jobs.extend((child, "norm", False) for child in modifiers)
     jobs.extend((child, "norm", False) for child in args)
     return jobs
 
@@ -343,7 +345,7 @@ def _name_value(name, head: bool, cache):
 
 def _assemble_call(node, cache):
     incoming, args = _named_before_args(node)
-    rest, type_args = _without_type_args(incoming)
+    rest, modifiers = _without_call_modifiers(incoming)
     out = [K(node.type)]
     if rest:
         *receivers, callee = rest
@@ -352,7 +354,7 @@ def _assemble_call(node, cache):
             if norm is not None:
                 out.append(norm)
         out.append(cache[(id(callee), "callee", False)])
-    for child in [*type_args, *args]:
+    for child in [*modifiers, *args]:
         norm = cache[(id(child), "norm", False)]
         if norm is not None:
             out.append(norm)

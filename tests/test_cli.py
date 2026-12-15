@@ -30,6 +30,10 @@ def test_language_detection():
     assert language_of("Widget.java") == "java"
     assert language_of("board.go") == "go"
     assert language_of("ui/view.tsx") == "typescript"
+    assert language_of("ui/app.js") == "javascript"
+    assert language_of("ui/view.jsx") == "javascript"
+    assert language_of("scripts/mod.mjs") == "javascript"
+    assert language_of("scripts/mod.cjs") == "javascript"
     assert language_of("src/lib.rs") == "rust"
     assert language_of("src/dryer/cli.py") == "python"
     assert language_of("src/App/Board.cs") == "csharp"
@@ -43,6 +47,8 @@ def test_help_does_not_scan(capsys):
     assert "Usage: dryer" in out
     assert "__pycache__" in out
     assert ".test.cts" in out
+    assert "JavaScript (.js .jsx .mjs .cjs)" in out
+    assert ".test.js" in out
     assert "--threshold" in out
     assert "C# files in a test project" in out
     assert "IsTestProject" in out
@@ -175,6 +181,15 @@ def test_names_that_are_tests():
         "ui/a.spec.mts",
         "ui/a.test.cts",
         "ui/a.spec.cts",
+        "ui/a.test.js",
+        "ui/a.spec.js",
+        "ui/a.test.jsx",
+        "ui/a.spec.jsx",
+        "ui/a.test.mjs",
+        "ui/a.spec.mjs",
+        "ui/a.test.cjs",
+        "ui/a.spec.cjs",
+        "__tests__/app.js",
         "tests/conftest.py",
         "pkg/foo_test.py",
         "pkg/test_foo.py",
@@ -535,8 +550,24 @@ def test_test_files_and_skipped_directories_are_left_out(tmp_path):
     write_source(tmp_path, "src/app.test.cts", "export {}\n")
     write_source(tmp_path, "src/app.spec.cts", "export {}\n")
     write_source(tmp_path, "src/widget.cts", "export {}\n")
+    write_source(tmp_path, "src/app.test.js", "export {}\n")
+    write_source(tmp_path, "src/app.spec.jsx", "export {}\n")
+    write_source(tmp_path, "src/app.test.mjs", "export {}\n")
+    write_source(tmp_path, "src/app.spec.cjs", "module.exports = {};\n")
+    write_source(tmp_path, "__tests__/widget.js", "export {}\n")
+    write_source(tmp_path, "src/app.js", "export {}\n")
+    write_source(tmp_path, "src/view.jsx", "export {}\n")
+    write_source(tmp_path, "src/mod.mjs", "export {}\n")
+    write_source(tmp_path, "src/mod.cjs", "module.exports = {};\n")
     relative = [path.relative_to(tmp_path).as_posix() for path in iter_source_files([tmp_path])]
-    assert sorted(relative) == ["src/app.py", "src/widget.cts"]
+    assert sorted(relative) == [
+        "src/app.js",
+        "src/app.py",
+        "src/mod.cjs",
+        "src/mod.mjs",
+        "src/view.jsx",
+        "src/widget.cts",
+    ]
 
 
 def test_a_second_report_replaces_the_snapshot(tmp_path, capsys):
@@ -562,3 +593,95 @@ def test_a_run_with_no_source_files_empties_the_report(tmp_path, capsys, args):
     assert run(["--root", str(tmp_path), *args]) == 0
     assert capsys.readouterr().out == "No source files to analyze.\n"
     assert report.read_text(encoding="utf-8") == "{:candidates []}\n"
+
+
+def test_javascript_only_cli_report_and_snapshot(tmp_path, capsys):
+    write_source(
+        tmp_path,
+        "src/left.js",
+        "function alpha(xs) {\n  const ys = filter(xs, odd);\n  const zs = map(ys, inc);\n  return summarize(zs);\n}\n",
+    )
+    write_source(
+        tmp_path,
+        "src/right.mjs",
+        "export function beta(items) {\n  const kept = filter(items, even);\n  const out = map(kept, dec);\n  return summarize(out);\n}\n",
+    )
+    write_source(
+        tmp_path,
+        "src/card.jsx",
+        "export function Card({ title, items }) {\n  const kept = filter(items, isReady);\n  const total = count(kept);\n  return <section><h2>{title}</h2><p>{format(total)}</p></section>;\n}\n",
+    )
+    write_source(
+        tmp_path,
+        "src/panel.jsx",
+        "export function Panel({ heading, rows }) {\n  const active = filter(rows, isOpen);\n  const size = count(active);\n  return <section><h2>{heading}</h2><p>{format(size)}</p></section>;\n}\n",
+    )
+    write_source(
+        tmp_path,
+        "src/left.cjs",
+        "exports.alpha = (xs) => {\n  const ys = filter(xs, odd);\n  const zs = map(ys, inc);\n  return summarize(zs);\n};\n",
+    )
+    write_source(
+        tmp_path,
+        "src/right.cjs",
+        "module.exports = (items) => {\n  const kept = filter(items, even);\n  const out = map(kept, dec);\n  return summarize(out);\n};\n",
+    )
+    write_source(
+        tmp_path,
+        "src/left.test.js",
+        "function alpha(xs) {\n  const ys = filter(xs, odd);\n  const zs = map(ys, inc);\n  return summarize(zs);\n}\n",
+    )
+    code = run(["--root", str(tmp_path)])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert captured.out.count("DUPLICATE score=1.00") == 3
+    assert "DUPLICATE score=1.00\n  src/card.jsx:1-5\n  src/panel.jsx:1-5\n" in captured.out
+    assert "DUPLICATE score=1.00\n  src/left.cjs:1-5\n  src/right.cjs:1-5\n" in captured.out
+    assert "DUPLICATE score=1.00\n  src/left.js:1-5\n  src/right.mjs:1-5\n" in captured.out
+    assert "left.test.js" not in captured.out
+    snapshot = (tmp_path / ".metrics" / "dry.edn").read_text(encoding="utf-8")
+    assert snapshot.count(':language "javascript"') == 3
+
+
+def test_mixed_project_reports_javascript_and_other_languages_separately(tmp_path, capsys):
+    js_left = "function alpha(xs) {\n  const ys = filter(xs, odd);\n  const zs = map(ys, inc);\n  return summarize(zs);\n}\n"
+    js_right = "function beta(items) {\n  const kept = filter(items, even);\n  const out = map(kept, dec);\n  return summarize(out);\n}\n"
+    write_source(tmp_path, "src/left.js", js_left)
+    write_source(tmp_path, "src/right.js", js_right)
+    write_source(tmp_path, "src/left.ts", js_left)
+    write_source(tmp_path, "src/right.ts", js_right)
+    write_source(
+        tmp_path,
+        "src/left.py",
+        "def alpha(xs):\n    ys = filter(xs, odd)\n    zs = map(ys, inc)\n    return summarize(zs)\n",
+    )
+    write_source(
+        tmp_path,
+        "src/right.py",
+        "def beta(items):\n    kept = filter(items, even)\n    out = map(kept, dec)\n    return summarize(out)\n",
+    )
+    code = run(["--root", str(tmp_path), "--edn"])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert captured.out.count(':language "javascript"') == 1
+    assert captured.out.count(':language "typescript"') == 1
+    assert captured.out.count(':language "python"') == 1
+    assert captured.out.count(":score 1.0") == 3
+
+
+def test_javascript_no_duplicates_control(tmp_path, capsys):
+    write_source(
+        tmp_path,
+        "src/billing.js",
+        "export function invoiceTotal(lines) {\n  const active = filter(lines, isBillable);\n  const prices = map(active, priceOf);\n  return sum(prices);\n}\n",
+    )
+    write_source(
+        tmp_path,
+        "src/cleanup.js",
+        "export function purgeExpired(store, now) {\n  if (!store.ready) {\n    return 0;\n  }\n  for (const key of store.keys()) {\n    if (store.expiresAt(key) < now) {\n      store.delete(key);\n    }\n  }\n  return store.size;\n}\n",
+    )
+    code = run(["--root", str(tmp_path)])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert captured.out == "No duplicate candidates found.\n"
+    assert (tmp_path / ".metrics" / "dry.edn").read_text(encoding="utf-8") == "{:candidates []}\n"

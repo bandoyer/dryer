@@ -28,6 +28,10 @@ EXTENSIONS = {
     ".tsx": "typescript",
     ".mts": "typescript",
     ".cts": "typescript",
+    ".js": "javascript",
+    ".jsx": "javascript",
+    ".mjs": "javascript",
+    ".cjs": "javascript",
     ".rs": "rust",
     ".py": "python",
     ".cs": "csharp",
@@ -154,6 +158,14 @@ def is_test_file(path: str | Path) -> bool:
             ".spec.mts",
             ".test.cts",
             ".spec.cts",
+            ".test.js",
+            ".spec.js",
+            ".test.jsx",
+            ".spec.jsx",
+            ".test.mjs",
+            ".spec.mjs",
+            ".test.cjs",
+            ".spec.cjs",
         )
     ):
         return True

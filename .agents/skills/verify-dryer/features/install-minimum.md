@@ -32,13 +32,14 @@ Preconditions:
   printf 'fn a(x: i32) -> i32 { f(x) + 1 }\nfn b(y: i32) -> i32 { f(y) + 2 }\n' | $vd put "$project" r.rs
   printf 'package p\nfunc a(x int) int { return f(x) + 1 }\nfunc b(y int) int { return f(y) + 2 }\n' | $vd put "$project" g.go
   printf 'function a(x) { return f(x) + 1; }\nfunction b(y) { return f(y) + 2; }\n' | $vd put "$project" t.ts
+  printf 'function a(x) { return f(x) + 1; }\nfunction b(y) { return f(y) + 2; }\n' | $vd put "$project" j.js
   printf 'class J {\n  int a(int x) { return f(x) + 1; }\n  int b(int y) { return f(y) + 2; }\n}\n' | $vd put "$project" J.java
   printf 'class C {\n  int a(int x) { return f(x) + 1; }\n  int b(int y) { return f(y) + 2; }\n}\n' | $vd put "$project" C.cs
   $vd exec "$project" "$T" env VIRTUAL_ENV="$env/venv" uv pip freeze
   $vd exec "$project" "$T" env PYTHONPATH="$PWD/src" "$env/venv/bin/python" -m dryer --edn --threshold 0 --min-lines 1 --min-nodes 1
   ```
 
-  Pass: the first transcript block lists `tree-sitter==` and `tree-sitter-language-pack==` at the floors in `pyproject.toml`; the second exits `0`, its stdout holds six pairs, one per `:language` (csharp, go, java, python, rust, typescript), and stderr has no `Traceback`. The transcript repeats the pairs under `.metrics/dry.edn`, so count stdout only. Remove `$env` afterwards.
+  Pass: the first transcript block lists `tree-sitter==` and `tree-sitter-language-pack==` at the floors in `pyproject.toml`; the second exits `0`, its stdout holds seven pairs, one per `:language` (csharp, go, java, javascript, python, rust, typescript), and stderr has no `Traceback`. The transcript repeats the pairs under `.metrics/dry.edn`, so count stdout only. Remove `$env` afterwards.
 
 ## Gotchas
 

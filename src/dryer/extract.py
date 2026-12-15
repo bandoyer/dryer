@@ -27,6 +27,19 @@ _DEFINITION_PARENTS = {
     "public_field_definition",
     "property_definition",
 }
+_JS_FUNCTION = {
+    "function_declaration",
+    "generator_function_declaration",
+    "method_definition",
+    "arrow_function",
+    "function_expression",
+    "generator_function",
+}
+_JS_DEFINITION_PARENTS = {
+    "variable_declarator",
+    "field_definition",
+    "export_statement",
+}
 # C# members, compared when they have a body.
 _CSHARP_MEMBERS = {
     "method_declaration",
@@ -105,30 +118,71 @@ def _python_nodes(data: bytes, root) -> list:
     return found
 
 
-def _keep_typescript_function(node) -> bool:
-    return _has(node, "statement_block") and not _inside(node, _TS_FUNCTION)
-
-
-def _typescript_parent(node):
-    parent = node.parent
-    if parent is None or parent.type not in _DEFINITION_PARENTS:
-        return None
-    if _inside(parent, _TS_FUNCTION):
-        return None
-    return parent
-
-
-def _typescript_nodes(data: bytes, root) -> list:
+def _ecma_nodes(
+    root,
+    enclosing: set[str],
+    declarations: set[str],
+    expressions: set[str],
+    definition_parents: set[str],
+    allow_top_assignment: bool = False,
+) -> list:
     found = []
     for node in descendants(root):
-        if node.type in {"function_declaration", "method_definition"}:
-            if _keep_typescript_function(node):
+        if node.type in declarations:
+            if _has(node, "statement_block") and not _inside(node, enclosing):
                 found.append(node)
-        elif node.type in {"arrow_function", "function_expression"}:
-            parent = _typescript_parent(node)
+        elif node.type in expressions:
+            parent = _ecma_parent(node, enclosing, definition_parents, allow_top_assignment)
             if parent is not None:
                 found.append(parent)
     return found
+
+
+def _ecma_parent(
+    node,
+    enclosing: set[str],
+    definition_parents: set[str],
+    allow_top_assignment: bool,
+):
+    parent = node.parent
+    if parent is None:
+        return None
+    if parent.type in definition_parents:
+        candidate = parent
+    elif (
+        allow_top_assignment
+        and parent.type == "assignment_expression"
+        and parent.child_by_field_name("right") == node
+        and parent.parent is not None
+        and parent.parent.type == "expression_statement"
+    ):
+        candidate = parent
+    else:
+        return None
+    if _inside(candidate, enclosing):
+        return None
+    return candidate
+
+
+def _typescript_nodes(data: bytes, root) -> list:
+    return _ecma_nodes(
+        root,
+        enclosing=_TS_FUNCTION,
+        declarations={"function_declaration", "method_definition"},
+        expressions={"arrow_function", "function_expression"},
+        definition_parents=_DEFINITION_PARENTS,
+    )
+
+
+def _javascript_nodes(data: bytes, root) -> list:
+    return _ecma_nodes(
+        root,
+        enclosing=_JS_FUNCTION,
+        declarations={"function_declaration", "generator_function_declaration", "method_definition"},
+        expressions={"arrow_function", "function_expression", "generator_function"},
+        definition_parents=_JS_DEFINITION_PARENTS,
+        allow_top_assignment=True,
+    )
 
 
 def _rust_nodes(data: bytes, root) -> list:
@@ -164,6 +218,7 @@ _PICKERS = {
     "go": ("go", _go_nodes),
     "python": ("python", _python_nodes),
     "typescript": (_grammar, _typescript_nodes),
+    "javascript": ("javascript", _javascript_nodes),
     "rust": ("rust", _rust_nodes),
     "csharp": ("csharp", _csharp_nodes),
 }
